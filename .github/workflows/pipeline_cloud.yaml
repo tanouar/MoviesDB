@@ -1,0 +1,88 @@
+name: Pipeline — MCU DuckDB → AuraDB
+
+# Lance notebooks/Pipeline_Colab_DuckDB.ipynb avec papermill, sans Colab.
+# Premier réglage : déclenchement manuel uniquement (onglet Actions →
+# "Run workflow"). Décommenter le bloc schedule une fois qu'un run complet
+# a réussi.
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "17 5 * * 1"  # tous les lundis à 05h17 UTC
+
+permissions:
+  contents: read
+
+# Un seul run à la fois : le loader efface puis recharge toute la base.
+concurrency:
+  group: pipeline-auradb
+  cancel-in-progress: false
+
+jobs:
+  run-pipeline:
+    name: Exécuter Pipeline_Colab_DuckDB via papermill
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    strategy:
+      fail-fast: false  
+      max-parallel: 1  
+      matrix:
+        python-version: ["3.13"]
+
+    steps:
+      # ------------------------------------------------------------------
+      # 1. Récupérer le code
+      # ------------------------------------------------------------------
+      - name: Checkout du dépôt
+        uses: actions/checkout@v4
+      # ------------------------------------------------------------------
+      # 2. Installer Python
+      # ------------------------------------------------------------------
+      - name: Configurer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # ------------------------------------------------------------------
+      # 3. Créer /content (chemin de Colab) 
+      # ------------------------------------------------------------------
+      - name: Créer /content
+        run: |
+          sudo mkdir -p /content
+          sudo chown "$USER" /content
+
+      # ------------------------------------------------------------------
+      # 4. Installer papermill
+      # ------------------------------------------------------------------
+      - name: Installer papermill
+        run: pip install papermill ipykernel
+
+      - name: Espace disque avant exécution
+        run: df -h /content
+
+      # ------------------------------------------------------------------
+      # 5. Exécuter le notebook
+      # Les secrets sont lus par le notebook via os.environ 
+      # ------------------------------------------------------------------
+      - name: Exécuter le notebook
+        env:
+          NEO4J_URI: ${{ secrets.NEO4J_URI }}
+          NEO4J_USERNAME: ${{ secrets.NEO4J_USERNAME }}
+          NEO4J_PASSWORD: ${{ secrets.NEO4J_PASSWORD }}
+          NEO4J_DATABASE: ${{ secrets.NEO4J_DATABASE }}
+        run: |
+          papermill notebooks/Pipeline_Colab_DuckDB.ipynb /dev/null \
+            --kernel python3 \
+            --log-output \
+            --no-progress-bar
+      # ------------------------------------------------------------------
+      # Garde les CSV générés 
+      # ------------------------------------------------------------------
+      - name: Publier les CSV
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: marvel-csv
+          path: /content/data/csv
+          retention-days: 7
+          if-no-files-found: ignore
