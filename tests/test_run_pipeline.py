@@ -3,6 +3,7 @@ import argparse
 import gzip
 import os
 import sys
+import itertools
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -160,7 +161,7 @@ class TestExecuteSqlFile:
         exec_result = _make_proc(returncode=0)
 
         with patch("subprocess.run", return_value=exec_result), \
-                patch("time.time", side_effect=[0, 31]):
+                patch("time.time", side_effect=itertools.count(0, 31)):
             run_pipeline.execute_sql_file(sql_file)  # ne lève pas
 
     def test_failure_raises_runtime_error(self, tmp_path):
@@ -174,7 +175,7 @@ class TestExecuteSqlFile:
             return 0.0 if _calls[0] == 1 else 100.0
 
         with patch("subprocess.run", return_value=exec_result), \
-                patch("time.time", side_effect=_fake_time):
+                patch("time.time", side_effect=itertools.count(0, 100)):
             with pytest.raises(RuntimeError, match="SQL execution failed"):
                 run_pipeline.execute_sql_file(sql_file)
 
@@ -189,7 +190,7 @@ class TestExecuteSqlFile:
             return 0.0 if _calls[0] == 1 else 100.0
 
         with patch("subprocess.run", return_value=exec_result), \
-                patch("time.time", side_effect=_fake_time):
+                patch("time.time", side_effect=itertools.count(0, 100)):
             with pytest.raises(RuntimeError, match="myfile.sql"):
                 run_pipeline.execute_sql_file(sql_file)
 
